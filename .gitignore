@@ -1,0 +1,39 @@
+# python
+__pycache__/
+*.pyc
+
+# environment
+venv/
+env/
+
+# dataset
+dataset/
+data/
+
+# models AI
+models/
+*.weights
+*.cfg
+*.pt
+*.onnx
+*.h5
+*.pb
+
+# images testing
+test_images/
+
+# system
+Thumbs.db
+.DS_Store
+
+# editor
+.vscode/
+
+# archive
+*.zip
+*.rar
+*.7z
+
+# binary
+*.exe
+*.dll

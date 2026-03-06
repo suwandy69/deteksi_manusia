@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deteksi Kehadiran</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <h1>Deteksi Kehadiran</h1>
+    <div class="container-vertical">
+        <div class="container">
+            <input type="text" id="urlRTSP" placeholder="Enter RTSP URL" required value = "rtsp://admin:admin123@192.168.11.52:554/sub_stream">
+            <button id="streamButton" onclick="toggleStream()">Start Stream</button>
+        </div>
+        <div class="container">
+            <button id="webcamButton" onclick="toggleWebcam()">Start Webcam</button>
+        </div>
+        <div class="container">
+            <input type="file" id="fileInput" accept="image/*" required>
+            <button onclick="uploadImage()">Upload and Detect</button>
+        </div>
+        <div class="container">
+            <button onclick="resetArrivalCount()">Reset Kehadiran</button>
+        </div>
+    </div>
+    <br>
+    <div class="container">
+        <img id="inputImage" class="image-left">
+        <img id="detectedImage" class="image-right" alt="Detected Image">
+    </div>
+    <div class="container-vertical">
+        <p id="arrivalCount">Jumlah Kedatangan: 0</p>
+        <p id="koordinart">Posisi Pergerakan: </p>
+    </div>
+
+    <script>
+        let streamInterval;
+
+        function resetArrivalCount() {
+            fetch('/reset_arrival_count', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    document.getElementById('koordinart').textContent = 'Posisi Pergerakan: '
+                    document.getElementById('arrivalCount').textContent = 'Jumlah Kedatangan: ' + data.arrival_count;
+                    document.getElementById('inputImage').src = '';
+                    document.getElementById('detectedImage').src = '';
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+            });
+        }
+
+        function fetchRTSPFrame(urlRTSP) {
+            fetch('/capture_rtsp', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ url: urlRTSP })
+            })
+            .then(response => response.json())
+            .then(data => {
+                const timestamp = new Date().getTime();
+                document.getElementById('inputImage').src = data.frame_url + '?t=' + timestamp;
+                fetchImageToFileInput(data.frame_url + '?t=' + timestamp);
+                uploadImage();
+            })
+            .catch(error => console.error('Error fetching RTSP frame:', error));
+        }
+
+        function uploadImage() {
+            const fileInput = document.getElementById('fileInput');
+            if (fileInput.files && fileInput.files[0]) {
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const imageUrl = e.target.result;
+                    document.getElementById('inputImage').src = imageUrl;
+                    document.getElementById('inputImage').style.display = 'block';
+                    sendImageToServer(imageUrl);
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function fetchImageToFileInput(url) {
+            fetch(url)
+                .then(response => response.blob())
+                .then(blob => {
+                    const file = new File([blob], "frame_rtsp.jpg", { type: "image/jpeg" });
+                    const dataTransfer = new DataTransfer();
+                    dataTransfer.items.add(file);
+                    const fileInput = document.getElementById('fileInput');
+                    fileInput.files = dataTransfer.files;
+                })
+                .catch(error => console.error('Error fetching image to file input:', error));
+        }
+
+        function sendImageToServer(imageUrl) {
+            fetch('/upload', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ image: imageUrl }),
+            })
+            .then(response => response.json())
+            .then(data => {
+                const timestamp = new Date().getTime();
+                document.getElementById('detectedImage').src = data.detected_image_url + '?t=' + timestamp;
+                document.getElementById('arrivalCount').textContent = 'Jumlah Kedatangan: ' + data.arrival_count;   
+                // Get current time
+                const now = new Date();
+                const timeString = now.toLocaleTimeString();             
+                document.getElementById('koordinart').innerHTML  += '<br>' + timeString + data.coordinates ;
+            })
+            .catch(error => {
+                console.error('Error:', error);
+            });
+        }
+        function toggleStream() {
+            const streamButton = document.getElementById('streamButton');
+            if (streamButton.textContent === "Start Stream") {
+                const urlRTSP = document.getElementById('urlRTSP').value;
+                if (!urlRTSP) {
+                    alert("Please enter a valid RTSP URL.");
+                    return;
+                }
+                streamButton.textContent = "Stop Stream";
+                streamInterval = setInterval(() => fetchRTSPFrame(urlRTSP), 1500);
+            } else {
+                streamButton.textContent = "Start Stream";
+                clearInterval(streamInterval);
+            }
+        }
+
+        let webcamInterval;
+
+        function toggleWebcam() {
+            const webcamButton = document.getElementById('webcamButton');
+            if (webcamButton.textContent === "Start Webcam") {
+                webcamButton.textContent = "Stop Webcam";
+                webcamInterval = setInterval(fetchWebcamFrame, 1500);
+            } else {
+                webcamButton.textContent = "Start Webcam";
+                clearInterval(webcamInterval);
+            }
+        }
+
+        function fetchWebcamFrame() {
+            fetch('/webcam', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                const timestamp = new Date().getTime();
+                document.getElementById('inputImage').src = data.frame_url + '?t=' + timestamp;
+                fetchImageToFileInput(data.frame_url + '?t=' + timestamp);
+                uploadImage();
+            })
+            .catch(error => console.error('Error fetching webcam frame:', error));
+        }
+
+    </script>
+</body>
+</html>
